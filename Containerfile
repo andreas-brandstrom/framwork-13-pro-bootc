@@ -90,6 +90,9 @@ RUN systemctl enable --force sddm.service && \
     (authselect select local with-fingerprint with-pam-gnome-keyring --force || \
      authselect select sssd  with-fingerprint with-pam-gnome-keyring --force)
 
+# Enable gnome-keyring systemd user socket for Edge/Intune on-demand use
+RUN systemctl --global enable gnome-keyring-daemon.socket 2>/dev/null || true
+
 # Microsoft Edge (+ optional Intune). Microsoft packages install to /opt,
 # which bootc doesn't update, so relocate them into /usr.
 ARG WITH_INTUNE=0
