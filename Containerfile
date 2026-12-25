@@ -108,10 +108,13 @@ RUN mkdir -p /var/opt && \
     printf '[microsoft-edge]\nname=Microsoft Edge\nbaseurl=https://packages.microsoft.com/yumrepos/edge\nenabled=1\ngpgcheck=1\ngpgkey=https://packages.microsoft.com/keys/microsoft.asc\n' > /etc/yum.repos.d/microsoft-edge.repo && \
     dnf -y install microsoft-edge-stable && \
     if [ "$WITH_INTUNE" = "1" ]; then \
-      for v in 44 43 42 41 40; do \
-        curl -fsSL "https://packages.microsoft.com/config/fedora/$v/prod.repo" -o /etc/yum.repos.d/microsoft-prod.repo && break; \
-      done && \
-      dnf -y install intune-portal; \
+      echo "Installing Intune Portal from Microsoft RHEL 9 repository..." && \
+      curl -fsSL "https://packages.microsoft.com/keys/microsoft.asc" -o /etc/pki/rpm-gpg/RPM-GPG-KEY-microsoft-prod && \
+      rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-microsoft-prod && \
+      printf '[microsoft-rhel9-prod]\nname=Microsoft RHEL 9 Production\nbaseurl=https://packages.microsoft.com/rhel/9/prod/\nenabled=1\ngpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-microsoft-prod\nsslverify=1\n' > /etc/yum.repos.d/microsoft-rhel9-prod.repo && \
+      dnf -y install intune-portal || { echo "Intune has broken dependencies on Fedora - installing without dependency check..."; \
+        curl -fsSL "https://packages.microsoft.com/rhel/9/prod/Packages/i/intune-portal-1.2610.8-1.el9.x86_64.rpm" -o /tmp/intune-portal.rpm && \
+        rpm -ivh /tmp/intune-portal.rpm --nodeps; }; \
     fi && \
     dnf clean all && \
     if [ -d /var/opt/microsoft ]; then \
