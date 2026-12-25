@@ -8,7 +8,7 @@ ARG USERNAME
 # Network, LUKS + TPM2 support in the initramfs
 # Sync to Fedora's current `updates` repo rather than trusting whatever
 # snapshot the base image was pinned to -- this is what actually keeps
-# kernel/firmware pairings (and everything else) current on every future
+# kernel/firmware pair (and everything else) current on every future
 # rebuild, not just this one.
 RUN dnf -y update && dnf clean all
 
