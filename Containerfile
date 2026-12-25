@@ -82,7 +82,7 @@ RUN test -n "$USERNAME" && \
 # is needed because plasmalogin's own package already claims the
 # display-manager.service symlink by default.
 RUN dnf -y group install kde-desktop && \
-    dnf -y install sddm fprintd fprintd-pam gnome-keyring gnome-keyring-pam seahorse && \
+    dnf -y install sddm fprintd fprintd-pam gnome-keyring gnome-keyring-pam libsecret seahorse && \
     dnf clean all
 
 RUN systemctl enable --force sddm.service && \
