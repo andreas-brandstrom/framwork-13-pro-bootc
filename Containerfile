@@ -93,6 +93,13 @@ RUN systemctl enable --force sddm.service && \
 # Enable gnome-keyring systemd user socket for Edge/Intune on-demand use
 RUN systemctl --global enable gnome-keyring-daemon.socket 2>/dev/null || true
 
+# Bitwarden biometric authentication policy for PolicyKit
+RUN wget -q -O /usr/share/polkit-1/actions/com.bitwarden.Bitwarden.policy \
+    https://raw.githubusercontent.com/bitwarden/clients/main/apps/desktop/resources/com.bitwarden.desktop.policy && \
+    chown root:root /usr/share/polkit-1/actions/com.bitwarden.Bitwarden.policy && \
+    chmod 644 /usr/share/polkit-1/actions/com.bitwarden.Bitwarden.policy && \
+    chcon system_u:object_r:usr_t:s0 /usr/share/polkit-1/actions/com.bitwarden.Bitwarden.policy 2>/dev/null || true
+
 # Microsoft Edge (+ optional Intune). Microsoft packages install to /opt,
 # which bootc doesn't update, so relocate them into /usr.
 ARG WITH_INTUNE=0
