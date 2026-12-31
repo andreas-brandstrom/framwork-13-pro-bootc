@@ -180,11 +180,18 @@ jobs:
           echo "Private key decoded successfully"
           echo "Key file size: $(wc -c < /tmp/cosign.key) bytes"
           
+          # Debug: Check key format
+          echo "Key header:"
+          head -1 /tmp/cosign.key
+          
+          # Export COSIGN_PASSWORD for cosign to use
+          export COSIGN_PASSWORD=""
+          
           # Function to sign with error handling
           sign_image() {
             local image="$1"
             echo "Signing image: $image"
-            if cosign sign --key /tmp/cosign.key "$image"; then
+            if cosign sign --key /tmp/cosign.key "$image" 2>&1; then
               echo "✓ Successfully signed: $image"
             else
               echo "✗ Failed to sign: $image"
