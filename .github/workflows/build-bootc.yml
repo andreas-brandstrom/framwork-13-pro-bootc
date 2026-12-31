@@ -85,9 +85,14 @@ jobs:
           sudo apt-get install -y podman
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@v3.3.0
         with:
-          cosign-release: 'v2.2.0'
+          cosign-release: 'v2.2.3'
+      
+      - name: Debug Cosign version
+        run: |
+          cosign version
+          echo "Checking cosign installation..."
 
       - name: Download artifacts
         uses: actions/download-artifact@v4
@@ -155,8 +160,37 @@ jobs:
         env:
           COSIGN_PASSWORD: ""
         run: |
+          # Debug: Check if secret exists (without revealing it)
+          if [ -z "${{ secrets.SIGSTORE_PRIVATE_KEY }}" ]; then
+            echo "ERROR: SIGSTORE_PRIVATE_KEY secret is not set!"
+            echo "Please add the secret in GitHub repository settings."
+            exit 1
+          fi
+          
           # Decode the private key
           echo "${{ secrets.SIGSTORE_PRIVATE_KEY }}" | base64 -d > /tmp/cosign.key
+          
+          # Debug: Check if key file was created and has content
+          if [ ! -s /tmp/cosign.key ]; then
+            echo "ERROR: Failed to decode private key or key is empty!"
+            echo "Make sure SIGSTORE_PRIVATE_KEY is base64 encoded."
+            exit 1
+          fi
+          
+          echo "Private key decoded successfully"
+          echo "Key file size: $(wc -c < /tmp/cosign.key) bytes"
+          
+          # Function to sign with error handling
+          sign_image() {
+            local image="$1"
+            echo "Signing image: $image"
+            if cosign sign --key /tmp/cosign.key "$image"; then
+              echo "✓ Successfully signed: $image"
+            else
+              echo "✗ Failed to sign: $image"
+              return 1
+            fi
+          }
           
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             VERSION=${GITHUB_REF#refs/tags/v}
@@ -164,28 +198,19 @@ jobs:
             MINOR=$(echo $VERSION | cut -d. -f2)
             
             # Sign desktop images
-            cosign sign --key /tmp/cosign.key \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop
-            cosign sign --key /tmp/cosign.key \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-            cosign sign --key /tmp/cosign.key \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${VERSION}
-            cosign sign --key /tmp/cosign.key \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}.${MINOR}
-            cosign sign --key /tmp/cosign.key \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}
+            sign_image "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop"
+            sign_image "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
+            sign_image "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${VERSION}"
+            sign_image "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}.${MINOR}"
+            sign_image "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}"
             
             # Sign intune image
-            cosign sign --key /tmp/cosign.key \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune
+            sign_image "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune"
           else
             # Sign images on main branch push
-            cosign sign --key /tmp/cosign.key \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop
-            cosign sign --key /tmp/cosign.key \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-            cosign sign --key /tmp/cosign.key \
-              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune
+            sign_image "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop"
+            sign_image "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
+            sign_image "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune"
           fi
           
           # Clean up the key file
