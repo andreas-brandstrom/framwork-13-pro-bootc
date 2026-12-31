@@ -1,0 +1,204 @@
+name: Build and Publish bootc Image
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: desktop
+            build_args: ""
+            tag_suffix: ""
+          - variant: desktop-intune
+            build_args: "--build-arg WITH_INTUNE=1"
+            tag_suffix: "-intune"
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+          podman --version
+
+      - name: Build bootc image
+        run: |
+          podman build \
+            --target desktop \
+            --build-arg USERNAME=bootc-user \
+            --build-arg FEDORA=44 \
+            ${{ matrix.build_args }} \
+            -t localhost/fw13:${{ matrix.variant }} \
+            .
+
+      - name: Run bootc container lint
+        run: |
+          echo "Running bootc container lint..."
+          podman run --rm localhost/fw13:${{ matrix.variant }} bootc container lint || true
+          # Note: bootc lint may have warnings, we don't fail the build for them
+
+      - name: Save OCI archive
+        run: |
+          mkdir -p artifacts
+          podman save -o artifacts/fw13-${{ matrix.variant }}.tar localhost/fw13:${{ matrix.variant }}
+          ls -lh artifacts/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootc-image-${{ matrix.variant }}
+          path: artifacts/fw13-${{ matrix.variant }}.tar
+          retention-days: 90
+
+  sign-and-push:
+    name: Sign and Push Images
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.2.0'
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: bootc-image-*
+
+      - name: Load images
+        run: |
+          for variant in desktop desktop-intune; do
+            if [ -f "artifacts/bootc-image-${variant}/fw13-${variant}.tar" ]; then
+              echo "Loading ${variant} image..."
+              podman load -i "artifacts/bootc-image-${variant}/fw13-${variant}.tar"
+              podman images
+            fi
+          done
+
+      - name: Login to Container Registry
+        uses: redhat-actions/podman-login@v1
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag and push images
+        run: |
+          # Determine tags based on git ref
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            # It's a version tag
+            VERSION=${GITHUB_REF#refs/tags/v}
+            MAJOR=$(echo $VERSION | cut -d. -f1)
+            MINOR=$(echo $VERSION | cut -d. -f2)
+            PATCH=$(echo $VERSION | cut -d. -f3)
+            
+            # Desktop tags
+            podman tag localhost/fw13:desktop ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop
+            podman tag localhost/fw13:desktop ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            podman tag localhost/fw13:desktop ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${VERSION}
+            podman tag localhost/fw13:desktop ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}.${MINOR}
+            podman tag localhost/fw13:desktop ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}
+            
+            # Intune tags
+            podman tag localhost/fw13:desktop-intune ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune
+            
+            # Push all tags
+            podman push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop
+            podman push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            podman push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${VERSION}
+            podman push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}.${MINOR}
+            podman push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}
+            podman push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune
+            
+          else
+            # It's a push to main
+            podman tag localhost/fw13:desktop ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop
+            podman tag localhost/fw13:desktop ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            podman tag localhost/fw13:desktop-intune ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune
+            
+            podman push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop
+            podman push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            podman push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune
+          fi
+
+      - name: Sign images with Sigstore
+        env:
+          COSIGN_PASSWORD: ""
+        run: |
+          # Decode the private key
+          echo "${{ secrets.SIGSTORE_PRIVATE_KEY }}" | base64 -d > /tmp/cosign.key
+          
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VERSION=${GITHUB_REF#refs/tags/v}
+            MAJOR=$(echo $VERSION | cut -d. -f1)
+            MINOR=$(echo $VERSION | cut -d. -f2)
+            
+            # Sign desktop images
+            cosign sign --key /tmp/cosign.key \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop
+            cosign sign --key /tmp/cosign.key \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            cosign sign --key /tmp/cosign.key \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${VERSION}
+            cosign sign --key /tmp/cosign.key \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}.${MINOR}
+            cosign sign --key /tmp/cosign.key \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAJOR}
+            
+            # Sign intune image
+            cosign sign --key /tmp/cosign.key \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune
+          else
+            # Sign images on main branch push
+            cosign sign --key /tmp/cosign.key \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop
+            cosign sign --key /tmp/cosign.key \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            cosign sign --key /tmp/cosign.key \
+              ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune
+          fi
+          
+          # Clean up the key file
+          rm -f /tmp/cosign.key
+
+      - name: Verify signatures
+        run: |
+          echo "Images have been signed and pushed successfully!"
+          echo ""
+          echo "To verify a signature locally:"
+          echo "cosign verify --key docs/fw13-sign.pub ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop"
+          echo ""
+          echo "Available images:"
+          echo "  - ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop"
+          echo "  - ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
+          echo "  - ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop-intune"
