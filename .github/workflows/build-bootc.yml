@@ -158,7 +158,7 @@ jobs:
 
       - name: Sign images with Sigstore
         env:
-          COSIGN_PASSWORD: ""
+          COSIGN_PASSWORD: "bootc"
         run: |
           # Debug: Check if secret exists (without revealing it)
           if [ -z "${{ secrets.SIGSTORE_PRIVATE_KEY }}" ]; then
@@ -184,8 +184,7 @@ jobs:
           echo "Key header:"
           head -1 /tmp/cosign.key
           
-          # Export COSIGN_PASSWORD for cosign to use
-          export COSIGN_PASSWORD=""
+          echo "Using COSIGN_PASSWORD from environment"
           
           # Function to sign with error handling
           sign_image() {
