@@ -159,6 +159,7 @@ jobs:
       - name: Sign images with Sigstore
         env:
           COSIGN_PASSWORD: "bootc-ci-2025"
+          COSIGN_YES: "true"
         run: |
           # Debug: Check if secret exists (without revealing it)
           if [ -z "${{ secrets.SIGSTORE_PRIVATE_KEY }}" ]; then
@@ -190,7 +191,7 @@ jobs:
           sign_image() {
             local image="$1"
             echo "Signing image: $image"
-            if cosign sign --key /tmp/cosign.key "$image" 2>&1; then
+            if cosign sign --yes --key /tmp/cosign.key "$image" 2>&1; then
               echo "✓ Successfully signed: $image"
             else
               echo "✗ Failed to sign: $image"
