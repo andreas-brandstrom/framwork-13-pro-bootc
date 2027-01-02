@@ -100,10 +100,26 @@ Even with the bug, your files are correctly configured:
 
 - ✅ `/etc/pki/fw13-sign.pub` - Public key installed
 - ✅ `/etc/containers/policy.json` - Policy configured (syntax is correct)
+- ✅ `/etc/containers/registries.d/ghcr-fw13.yaml` - Registry sigstore config
 - ✅ CI/CD pipeline signing images
 - ✅ Images are verifiable with `cosign verify`
 
-The bug only affects automatic policy enforcement during `podman pull`.
+The issue: cosign uses OCI 1.1 referrers API for signatures, which podman's traditional simple signing doesn't natively support.
+
+## Quick Fix
+
+Use the provided script:
+
+```bash
+# From the repo directory
+./scripts/verify-and-pull.sh ghcr.io/andreas-brandstrom/framwork-13-pro-bootc:desktop
+```
+
+This script:
+1. Verifies the signature with cosign
+2. Temporarily disables policy enforcement
+3. Pulls the verified image
+4. Restores the strict policy
 
 ## Security Note
 
