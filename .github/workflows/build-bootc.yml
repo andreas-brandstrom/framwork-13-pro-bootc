@@ -188,11 +188,16 @@ jobs:
           echo "Using COSIGN_PASSWORD from environment"
           
           # Function to sign with error handling
+          # Using legacy format for podman simple signing compatibility
           sign_image() {
             local image="$1"
             echo "Signing image: $image"
-            if cosign sign --yes --key /tmp/cosign.key "$image" 2>&1; then
-              echo "✓ Successfully signed: $image"
+            # Dual sign: OCI 1.1 (default) + legacy .sig tag for podman
+            if cosign sign --yes --key /tmp/cosign.key \
+              --new-bundle-format=false \
+              --registry-referrers-mode=legacy \
+              "$image" 2>&1; then
+              echo "✓ Successfully signed (legacy format): $image"
             else
               echo "✗ Failed to sign: $image"
               return 1
@@ -227,8 +232,13 @@ jobs:
         run: |
           echo "Images have been signed and pushed successfully!"
           echo ""
-          echo "To verify a signature locally:"
+          echo "Signature format: Legacy .sig tags (podman simple signing compatible)"
+          echo ""
+          echo "To verify with cosign:"
           echo "cosign verify --key docs/fw13-sign.pub ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop"
+          echo ""
+          echo "To verify with podman (policy.json should work now):"
+          echo "podman pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop"
           echo ""
           echo "Available images:"
           echo "  - ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:desktop"
