@@ -192,9 +192,8 @@ jobs:
           sign_image() {
             local image="$1"
             echo "Signing image: $image"
-            # Dual sign: OCI 1.1 (default) + legacy .sig tag for podman
+            # Use legacy .sig tag format for podman compatibility
             if cosign sign --yes --key /tmp/cosign.key \
-              --new-bundle-format=false \
               --registry-referrers-mode=legacy \
               "$image" 2>&1; then
               echo "✓ Successfully signed (legacy format): $image"
