@@ -1,17 +1,30 @@
-# Workaround: Podman Policy Bug in containers-common 0.67.2
+# Signing Format Update
 
-## Issue
+## Status: ✅ FIXED
 
-Podman version 5.8.7 with containers-common 0.67.2-1.fc44 incorrectly reports:
+**Update:** The CI/CD pipeline now uses legacy cosign signing format that is compatible with podman's simple signing verification.
+
+### What Changed
+
+The workflow now signs images with:
+```bash
+cosign sign --new-bundle-format=false --registry-referrers-mode=legacy
 ```
-Error: invalid policy in "/etc/containers/policy.json": Unknown key "transfers"
+
+This creates `.sig` signature tags in the registry instead of OCI 1.1 referrers, making them compatible with podman's `sigstoreSigned` policy.
+
+### For New Images
+
+Images built after this change will work directly with podman policy:
+```bash
+podman pull ghcr.io/andreas-brandstrom/framwork-13-pro-bootc:desktop
 ```
 
-even when the policy file is correct and uses "transports" (not "transfers").
+### For Previously Signed Images
 
-This appears to be a bug where the error message is hardcoded or cached.
+Images signed before this change used OCI 1.1 referrers format. Use the workarounds below for those images, or simply wait for the next CI build.
 
-## Workaround Options
+## Legacy Workarounds (for old images)
 
 ### Option 1: Manual Signature Verification (Recommended)
 
