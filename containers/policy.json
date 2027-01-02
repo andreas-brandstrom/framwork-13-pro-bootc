@@ -1,0 +1,14 @@
+{
+  "default": [{"type": "insecureAcceptAnything"}],
+  "transports": {
+    "docker": {
+      "ghcr.io/andreas-brandstrom/framwork-13-pro-bootc": [
+        {
+          "type": "sigstoreSigned",
+          "keyPath": "/etc/pki/fw13-sign.pub",
+          "signedIdentity": {"type": "matchRepository"}
+        }
+      ]
+    }
+  }
+}

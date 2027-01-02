@@ -1,0 +1,5 @@
+docker:
+  ghcr.io/andreas-brandstrom/framwork-13-pro-bootc:
+    sigstore: https://ghcr.io
+    sigstore-staging: file:///var/lib/containers/sigstore
+    use-sigstore-attachments: true

@@ -147,4 +147,10 @@ RUN dnf -y install 'dnf5-command(copr)' && \
     dnf -y install zed toolbox && \
     dnf clean all
 
+# Trust configuration for signed bootc images
+# Include policy.json, registries.d config, and public key in the image
+COPY docs/fw13-sign.pub /etc/pki/fw13-sign.pub
+COPY containers/policy.json /etc/containers/policy.json
+COPY containers/registries.d/ghcr-fw13.yaml /etc/containers/registries.d/ghcr-fw13.yaml
+
 RUN bootc container lint
